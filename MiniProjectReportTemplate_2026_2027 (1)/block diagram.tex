@@ -1,0 +1,66 @@
+\chapter{System Architecture and Workflow}
+
+The proposed system follows a linear pipeline from image upload to farmer-facing output. Each stage has a single responsibility, which makes the application easy to test and modify. The complete workflow is shown in Figure \ref{fig:pipeline}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+	node distance=0.45cm and 0.4cm,
+	box/.style={draw, rounded corners, align=center, minimum width=2.7cm,
+		minimum height=0.85cm, font=\scriptsize},
+	arr/.style={->, >=Latex, thick}
+]
+\node[box] (input) {Leaf image\\input};
+\node[box, right=of input] (check) {Input check and\\background removal};
+\node[box, right=of check] (pre) {Preprocessing\\$224 \times 224$};
+\node[box, right=of pre] (clf) {EfficientNet-B0\\classification};
+
+\node[box, below=of clf] (seg) {HSV leaf and\\disease masks};
+\node[box, left=of seg] (sev) {Severity percentage\\and grade};
+\node[box, left=of sev] (cam) {Grad-CAM\\heatmap};
+\node[box, left=of cam] (advice) {Rule-based\\recommendation};
+
+\node[box, below=of advice] (ui) {Streamlit dashboard\\and scan history};
+
+\draw[arr] (input) -- (check);
+\draw[arr] (check) -- (pre);
+\draw[arr] (pre) -- (clf);
+\draw[arr] (clf) -- (seg);
+\draw[arr] (seg) -- (sev);
+\draw[arr] (sev) -- (cam);
+\draw[arr] (cam) -- (advice);
+\draw[arr] (advice) -- (ui);
+\end{tikzpicture}
+\caption{End-to-end pipeline of the proposed banana leaf disease diagnosis system.}
+\label{fig:pipeline}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Components of the proposed pipeline}
+\label{tab:components}
+\small
+\begin{tabular}{|p{3.0cm}|p{8.5cm}|p{3.3cm}|}
+\hline
+\textbf{Component} & \textbf{Function} & \textbf{Output} \\
+\hline
+Input check & Verifies that a usable leaf region is present; optional GrabCut cleanup & Accepted leaf image or warning \\
+\hline
+Preprocessing & Resize, denoise, CLAHE and sharpen using OpenCV & Clean $224 \times 224$ image \\
+\hline
+Classifier & EfficientNet-B0 with four-class classification head & Disease label and confidence \\
+\hline
+Segmentation & HSV leaf and disease masks with morphology & Leaf and disease masks \\
+\hline
+Severity module & Computes diseased pixels divided by leaf pixels & Percentage and grade \\
+\hline
+Grad-CAM & Gradient-weighted class activation mapping & Heatmap overlay \\
+\hline
+Recommendation engine & Maps disease and severity to management advice & Plain-language guidance \\
+\hline
+Dashboard & Shows results, history and CSV download & Final farmer-facing output \\
+\hline
+\end{tabular}
+\end{table}
+
+The data flow is implemented in \texttt{dashboard.py} and \texttt{predict.py}. The dashboard performs all steps interactively and writes each scan to SQLite, while the command-line script saves the preprocessed image, severity overlay and Grad-CAM heatmap as PNG files for inspection.

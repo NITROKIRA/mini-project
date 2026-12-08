@@ -3,7 +3,7 @@ Banana leaf disease prediction.
 
     python predict.py banana_leaf.jpg
 
-Steps: OpenCV preprocessing -> ResNet-50 classification -> OpenCV segmentation
+Steps: OpenCV preprocessing -> EfficientNet-B0 classification -> OpenCV segmentation
 (diseased area / severity) -> Grad-CAM. Saves three images next to the input:
     <name>_preprocessed.png   the cleaned image fed to the model
     <name>_severity.png       segmentation overlay (red = diseased, green = healthy)
@@ -18,7 +18,7 @@ import numpy as np
 import torch
 from PIL import Image
 from torchvision import transforms
-from transformers import AutoImageProcessor, ResNetForImageClassification
+from transformers import AutoImageProcessor, AutoModelForImageClassification
 
 from preprocess import preprocess_pil  # OpenCV preprocessing
 from severity import compute_severity, make_overlay  # OpenCV segmentation
@@ -42,7 +42,7 @@ print("Loading trained model...")
 
 processor = AutoImageProcessor.from_pretrained(MODEL_PATH)
 
-model = ResNetForImageClassification.from_pretrained(MODEL_PATH)
+model = AutoModelForImageClassification.from_pretrained(MODEL_PATH)
 
 model.eval()
 

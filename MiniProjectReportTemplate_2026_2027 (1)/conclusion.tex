@@ -1,0 +1,9 @@
+\chapter{Conclusion}
+
+The project titled ``Banana Leaf Disease Diagnosis and Severity Estimation'' was successfully implemented and tested using a dataset of 1600 banana leaf images. A fine-tuned EfficientNet-B0 model classifies leaves as cordana, healthy, pestalotiopsis or sigatoka. OpenCV preprocessing, HSV-based disease segmentation and Grad-CAM explanation were integrated with a rule-based recommendation engine and a Streamlit dashboard.
+
+The system provides more than a disease label: it reports confidence, estimates the percentage of diseased leaf area, assigns a severity grade, shows a visual explanation and stores scans in SQLite for tracking disease progression. The best validation accuracy obtained on the internal 320-image validation split was 100.00\%, and a sample sigatoka leaf was diagnosed with 79.18\% confidence and 17.51\% affected area.
+
+\section{Scope for Future Work}
+
+The dataset can be expanded with images from different plantations, seasons, cameras and lighting conditions to improve field robustness. Additional classes such as Panama disease and banana bunchy top can be included. The HSV severity thresholds can be replaced or refined with a learned segmentation model, and the input-quality check can be strengthened with a dedicated leaf-versus-non-leaf classifier. A mobile application with regional-language advice and geolocation-based disease alerts would make the system more useful to farmers. Finally, independent field trials should be conducted before large-scale deployment.

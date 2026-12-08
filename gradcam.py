@@ -1,11 +1,11 @@
 """
-Grad-CAM for the Hugging Face ResNet-50 classifier (no extra package needed).
+Grad-CAM for Hugging Face image classifiers (no extra package needed).
 
 Shows WHERE in the image the model looked when it chose its prediction.
 
 How it works
   1. Run the image through the model and keep the feature maps of the last
-     ResNet stage (the last convolutional block).
+     convolutional block.
   2. Back-propagate the score of the predicted class to get gradients for
      those feature maps.
   3. Average each map's gradient -> an importance weight per feature map.
@@ -25,14 +25,18 @@ import torch.nn.functional as F
 
 def grad_cam(model, pixel_values: torch.Tensor, class_id: int | None = None):
     """
-    model        - ResNetForImageClassification (Hugging Face)
+    model        - Hugging Face image classification model
     pixel_values - tensor of shape (1, 3, H, W), already normalised
     class_id     - class to explain; None = the model's own top prediction
 
     Returns (cam, class_id) where cam is a float32 array in [0, 1] of shape (H, W).
     """
-    # last convolutional stage of ResNet-50 (its output is the 7x7x2048 feature map)
-    target_layer = model.resnet.encoder.stages[-1]
+    if model.config.model_type == "efficientnet":
+        target_layer = model.efficientnet.encoder.top_activation
+    elif model.config.model_type == "resnet":
+        target_layer = model.resnet.encoder.stages[-1]
+    else:
+        raise ValueError(f"Grad-CAM not configured for model type: {model.config.model_type}")
 
     store = {}
 

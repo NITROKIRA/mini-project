@@ -1,0 +1,37 @@
+\chapter{Literature Survey}
+
+Plant disease detection using image analysis has been an active research area because it can reduce dependence on manual scouting. Early work used classical machine learning on handcrafted features, while recent work mainly uses convolutional neural networks (CNNs), transfer learning and object detectors.
+
+Kothalawala et al. \cite{bib:kothalawala} combined machine learning with weather-based dispersion analysis to predict the spread of banana diseases. Their approach is useful for prevention at field level, but it does not provide image-level severity grading or an explanation for a particular diagnosis. Narayanan et al. \cite{bib:narayanan} used a hybrid CNN for banana plant disease classification and reported strong detection performance. The model, however, behaves as a black box and does not quantify how much of the leaf is diseased.
+
+Tanwar et al. \cite{bib:tanwar} implemented a hybrid CNN-SVM model for banana leaf disease classification, where the CNN extracts features and the SVM performs classification. Thirumeninathan et al. \cite{bib:thirumeninathan} also used CNN and SVM analysis for banana disease identification. These studies show that deep feature extraction followed by a classifier is a mature approach, but they still stop at a disease label. Alanazi \cite{bib:alanazi} applied YOLOv10 for banana leaf disease detection and localisation, which improves the ability to point out suspicious regions, yet the affected leaf area is not measured.
+
+He et al. \cite{bib:he} introduced residual learning with skip connections, enabling very deep networks such as ResNet to be trained effectively. EfficientNet-B0, used in this project, follows a related principle of compound scaling of depth, width and input resolution while remaining computationally efficient. Selvaraju et al. \cite{bib:selvaraju} proposed Grad-CAM, which uses class-specific gradients to produce a localisation heatmap. This technique addresses the black-box nature of CNNs and is used in the present work to improve farmer trust.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of related work}
+\label{tab:literature}
+\small
+\begin{tabular}{|p{2.7cm}|p{1.1cm}|p{5.0cm}|p{6.0cm}|}
+\hline
+\textbf{Work} & \textbf{Year} & \textbf{Approach} & \textbf{Observation} \\
+\hline
+Kothalawala et al. \cite{bib:kothalawala} & 2022 & ML with weather-based dispersion analysis & Good for early spread prediction; no severity or explainability. \\
+\hline
+Narayanan et al. \cite{bib:narayanan} & 2022 & Hybrid CNN classification & High detection accuracy; black box and no severity grade. \\
+\hline
+Tanwar et al. \cite{bib:tanwar} & 2023 & Hybrid CNN-SVM & CNN features with SVM classifier; improves on classical ML. \\
+\hline
+Thirumeninathan et al. \cite{bib:thirumeninathan} & 2024 & CNN-SVM analysis & Confirms CNN-SVM as a reliable classification approach. \\
+\hline
+Alanazi \cite{bib:alanazi} & 2025 & YOLOv10 detection & Localises disease regions; does not quantify affected area. \\
+\hline
+He et al. \cite{bib:he} & 2016 & Deep residual learning & Enables stable training of deep CNNs through skip connections. \\
+\hline
+Selvaraju et al. \cite{bib:selvaraju} & 2017 & Grad-CAM & Provides visual explanation using gradient-weighted feature maps. \\
+\hline
+\end{tabular}
+\end{table}
+
+The literature shows that most existing systems output only a disease label and a confidence score. Severity estimation and explainability are rarely integrated together. This motivates the proposed system, which combines EfficientNet-B0 classification, HSV-based severity estimation, Grad-CAM explanation, recommendation logic and a scan-history dashboard in one farmer-friendly application.

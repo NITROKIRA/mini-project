@@ -1,23 +1,21 @@
 import torch
 
-from torch.utils.data import DataLoader, random_split
+from torch.utils.data import DataLoader, Subset, random_split
 from torchvision import datasets, transforms
-from transformers import AutoImageProcessor, ResNetForImageClassification
+from transformers import AutoImageProcessor, AutoModelForImageClassification
 from tqdm import tqdm
 
 # =====================================
 # 1. SETTINGS
 # =====================================
 
-# Created by:  python preprocess_dataset.py   (OpenCV-cleaned copy of dataset/)
 DATASET_PATH = "dataset_preprocessed"
-MODEL_NAME = "microsoft/resnet-50"
+MODEL_NAME = "google/efficientnet-b0"
 
 BATCH_SIZE = 8
 EPOCHS = 5
 LEARNING_RATE = 0.0001
 
-# Reproducible dataset split
 torch.manual_seed(42)
 
 # =====================================
@@ -40,67 +38,74 @@ processor = AutoImageProcessor.from_pretrained(MODEL_NAME)
 # =====================================
 # 4. IMAGE TRANSFORMATIONS
 # =====================================
-# OpenCV preprocessing (resize, denoise, CLAHE, sharpen) was already applied
-# to the files by preprocess_dataset.py, so only tensor conversion is left.
-# predict.py applies the identical OpenCV steps to the test image.
 
-transform = transforms.Compose([
-    transforms.Resize((224, 224)),  # no-op: images are already 224x224
-    transforms.ToTensor(),
-    transforms.Normalize(
-        mean=processor.image_mean,
-        std=processor.image_std,
+normalize = transforms.Normalize(
+    mean=processor.image_mean,
+    std=processor.image_std,
+)
+
+train_transform = transforms.Compose([
+    transforms.RandomHorizontalFlip(p=0.5),
+    transforms.RandomRotation(degrees=10),
+    transforms.ColorJitter(
+        brightness=0.1,
+        contrast=0.1,
+        saturation=0.1,
+        hue=0.02,
     ),
+    transforms.ToTensor(),
+    normalize,
+])
+
+val_transform = transforms.Compose([
+    transforms.ToTensor(),
+    normalize,
 ])
 
 # =====================================
 # 5. LOAD DATASET
 # =====================================
 
-dataset = datasets.ImageFolder(DATASET_PATH, transform=transform)
+train_full = datasets.ImageFolder(DATASET_PATH, transform=train_transform)
+val_full = datasets.ImageFolder(DATASET_PATH, transform=val_transform)
 
 print("\nClasses:")
-print(dataset.classes)
+print(train_full.classes)
+
+dataset_size = len(train_full)
+train_size = int(0.8 * dataset_size)
+val_size = dataset_size - train_size
+
+torch.manual_seed(42)
+train_idx, val_idx = random_split(range(dataset_size), [train_size, val_size])
+
+train_dataset = Subset(train_full, train_idx.indices)
+val_dataset = Subset(val_full, val_idx.indices)
 
 print("\nNumber of images:")
-print(len(dataset))
-
-# =====================================
-# 6. SPLIT DATASET
-# =====================================
-
-train_size = int(0.8 * len(dataset))
-val_size = len(dataset) - train_size
-
-train_dataset, val_dataset = random_split(dataset, [train_size, val_size])
+print(dataset_size)
 
 print("\nTraining images:", len(train_dataset))
 print("Validation images:", len(val_dataset))
 
-# =====================================
-# 7. CREATE DATA LOADERS
-# =====================================
-
 train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
-
 val_loader = DataLoader(val_dataset, batch_size=BATCH_SIZE, shuffle=False)
 
 # =====================================
-# 8. CREATE LABEL MAPS
+# 6. CREATE LABEL MAPS
 # =====================================
 
-num_labels = len(dataset.classes)
-
-id2label = {i: label for i, label in enumerate(dataset.classes)}
-label2id = {label: i for i, label in enumerate(dataset.classes)}
+num_labels = len(train_full.classes)
+id2label = {i: label for i, label in enumerate(train_full.classes)}
+label2id = {label: i for i, label in enumerate(train_full.classes)}
 
 # =====================================
-# 9. LOAD PRETRAINED RESNET-50
+# 7. LOAD PRETRAINED EFFICIENTNET-B0
 # =====================================
 
-print("\nLoading ResNet-50 model...")
+print("\nLoading EfficientNet-B0 model...")
 
-model = ResNetForImageClassification.from_pretrained(
+model = AutoModelForImageClassification.from_pretrained(
     MODEL_NAME,
     num_labels=num_labels,
     id2label=id2label,
@@ -111,100 +116,82 @@ model = ResNetForImageClassification.from_pretrained(
 model.to(device)
 
 # =====================================
-# 10. OPTIMIZER
+# 8. OPTIMIZER
 # =====================================
 
 optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
 
 # =====================================
-# 11. TRAINING
+# 9. TRAINING AND VALIDATION
 # =====================================
 
-print("\nStarting training...\n")
+best_accuracy = 0.0
+best_state = None
 
 for epoch in range(EPOCHS):
 
     model.train()
-
     running_loss = 0.0
 
     progress_bar = tqdm(train_loader, desc=f"Epoch {epoch + 1}/{EPOCHS}")
 
     for images, labels in progress_bar:
-
         images = images.to(device)
         labels = labels.to(device)
 
         optimizer.zero_grad()
-
         outputs = model(pixel_values=images, labels=labels)
-
         loss = outputs.loss
-
         loss.backward()
-
         optimizer.step()
 
         running_loss += loss.item()
-
         progress_bar.set_postfix(loss=f"{loss.item():.4f}")
 
     average_loss = running_loss / len(train_loader)
 
+    model.eval()
+    correct = 0
+    total = 0
+
+    with torch.no_grad():
+        for images, labels in val_loader:
+            images = images.to(device)
+            labels = labels.to(device)
+            outputs = model(pixel_values=images)
+            predictions = torch.argmax(outputs.logits, dim=1)
+            correct += (predictions == labels).sum().item()
+            total += labels.size(0)
+
+    accuracy = 100 * correct / total
+
     print(f"\nEpoch {epoch + 1} completed")
     print(f"Average Training Loss: {average_loss:.4f}")
+    print(f"Validation Accuracy: {accuracy:.2f}%")
+
+    if accuracy > best_accuracy:
+        best_accuracy = accuracy
+        best_state = {
+            key: value.detach().cpu().clone()
+            for key, value in model.state_dict().items()
+        }
 
 # =====================================
-# 12. VALIDATION
+# 10. SAVE BEST MODEL
 # =====================================
 
-print("\nStarting validation...")
-
-model.eval()
-
-correct = 0
-total = 0
-
-with torch.no_grad():
-
-    progress_bar = tqdm(val_loader, desc="Validating")
-
-    for images, labels in progress_bar:
-
-        images = images.to(device)
-        labels = labels.to(device)
-
-        outputs = model(pixel_values=images)
-
-        predictions = torch.argmax(outputs.logits, dim=1)
-
-        correct += (predictions == labels).sum().item()
-
-        total += labels.size(0)
-
-accuracy = 100 * correct / total
-
-print("\n=====================================")
-print("VALIDATION RESULTS")
-print("=====================================")
-print(f"Correct Predictions: {correct}")
-print(f"Total Images: {total}")
-print(f"Validation Accuracy: {accuracy:.2f}%")
-print("=====================================")
-
-# =====================================
-# 13. SAVE TRAINED MODEL
-# =====================================
+if best_state is not None:
+    model.load_state_dict(best_state)
 
 SAVE_FOLDER = "banana_disease_model"
 
 print("\nSaving trained model...")
 
 model.save_pretrained(SAVE_FOLDER)
-
 processor.save_pretrained(SAVE_FOLDER)
 
 print("\n=====================================")
 print("MODEL TRAINING COMPLETED SUCCESSFULLY!")
-print("=====================================")
+print(f"Best Validation Accuracy: {best_accuracy:.2f}%")
 print(f"Model saved in: {SAVE_FOLDER}")
+print("=====================================")

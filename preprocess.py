@@ -5,7 +5,7 @@ The SAME function must be used for training and prediction, otherwise the model
 sees differently-processed images at test time than it was trained on.
 
 Pipeline (in order):
-  1. Resize to 224x224           -> ResNet-50 input size
+  1. Resize to 224x224           -> model input size
   2. Denoise (non-local means)   -> removes camera/JPEG noise, keeps lesion edges
   3. CLAHE on the L channel      -> evens out sun/shadow without shifting colours
   4. Mild unsharp mask           -> makes spot borders clearer

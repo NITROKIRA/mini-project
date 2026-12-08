@@ -1,0 +1,71 @@
+\chapter{Results and Discussion}
+
+\section{Experimental Setup}
+
+The model was trained on the 1600-image dataset described in Chapter 3. Training and validation used an 80:20 split with random seed 42, giving 1280 training images and 320 validation images. The implementation uses Python, PyTorch, torchvision, Hugging Face Transformers and OpenCV. A CUDA-enabled GPU is used when available; otherwise inference runs on the CPU.
+
+\begin{table}[htbp]
+\centering
+\caption{Experimental configuration and reported result}
+\label{tab:experiment}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Item} & \textbf{Value} \\
+\hline
+Total images & 1600 \\
+Training images & 1280 \\
+Validation images & 320 \\
+Input resolution & $224 \times 224$ pixels \\
+Model & EfficientNet-B0 \\
+Epochs & 5 \\
+Batch size & 8 \\
+Learning rate & $0.0001$ \\
+Best validation accuracy & 100.00\% \\
+\hline
+\end{tabular}
+\end{table}
+
+The reported 100.00\% accuracy refers only to the internal validation split of this dataset. It should not be interpreted as an independent field-test result, because the photographs were captured and organised under similar conditions.
+
+\section{Sample Output}
+
+The command-line pipeline was run on the sample image \texttt{banana\_leaf.jpg}. The system classified the leaf as sigatoka with 79.18\% confidence. Colour segmentation estimated that 17.51\% of the leaf area was diseased, which falls in the Moderate grade. The four images produced by the pipeline are shown in Figure \ref{fig:sample-outputs}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tabular}{cc}
+\includegraphics[width=0.44\textwidth]{banana_leaf.jpg} &
+\includegraphics[width=0.44\textwidth]{banana_leaf_preprocessed.png}\\
+(a) Uploaded leaf & (b) Preprocessed image \\[0.3cm]
+\includegraphics[width=0.44\textwidth]{banana_leaf_severity.png} &
+\includegraphics[width=0.44\textwidth]{banana_leaf_gradcam.png}\\
+(c) Severity overlay & (d) Grad-CAM heatmap
+\end{tabular}
+\caption{Sample outputs of the proposed system.}
+\label{fig:sample-outputs}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Sample inference result}
+\label{tab:sample-result}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Output} & \textbf{Value} \\
+\hline
+Prediction & sigatoka \\
+Confidence & 79.18\% \\
+Diseased area & 17.51\% of detected leaf \\
+Severity grade & Moderate \\
+Saved files & preprocessed, severity overlay, Grad-CAM heatmap \\
+\hline
+\end{tabular}
+\end{table}
+
+In the severity overlay, healthy leaf pixels are tinted green and suspected diseased pixels are tinted red with a contour around them. In the Grad-CAM image, warmer regions indicate the areas that most strongly influenced the predicted class. Together, the two visualisations allow the user to see both the measured affected area and the evidence used by the classifier.
+
+\section{Discussion}
+
+The results show that transfer learning with EfficientNet-B0 is effective for the four-class banana leaf classification task. The preprocessing step standardises image size, noise and lighting, while augmentation reduces the risk of overfitting. The severity module adds information that a label-only classifier cannot provide, and Grad-CAM makes the prediction easier to interpret.
+
+The system also has limitations. HSV thresholds are sensitive to strong sunlight, shadows and camera colour balance. Leaf-area percentage is suitable for spot and streak diseases, but it is less meaningful for wilt or viral diseases where visible discolouration may not match the internal damage. The model has been trained on only four classes, and the validation split is not an independent field dataset. These limitations are addressed in the future work section of Chapter 6.

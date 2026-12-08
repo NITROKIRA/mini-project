@@ -1,0 +1,9 @@
+\chapter*{Abstract}
+\thispagestyle{plain}
+\addcontentsline{toc}{chapter}{\numberline{}Abstract}
+
+Banana is an important fruit crop in Karnataka and many other tropical regions, but leaf diseases such as Sigatoka, Cordana leaf spot and Pestalotiopsis leaf spot reduce yield and fruit quality. Manual inspection is slow, subjective and dependent on expert availability, so infections are often noticed late. This project presents an image-based system that detects banana leaf disease, estimates the affected leaf area and explains the decision with a visual heatmap.
+
+The main objectives are to build a reliable four-class classifier for healthy, cordana, pestalotiopsis and sigatoka leaves, to quantify disease severity from colour-based image segmentation, to highlight the image regions that influenced the prediction using Grad-CAM, and to deliver the result through a simple farmer-friendly web dashboard with scan history and management advice.
+
+The implementation uses a dataset of 1600 images with 400 images per class, split in an 80:20 ratio for training and validation. Images are resized to $224 \times 224$ and cleaned with OpenCV using denoising, CLAHE on the LAB lightness channel and mild sharpening. A pre-trained EfficientNet-B0 model from the Hugging Face Transformers library is fine-tuned with AdamW for five epochs. The affected area is computed in HSV colour space as the ratio of diseased pixels to leaf pixels, and Grad-CAM is generated from the gradients of the predicted class. The trained model achieved a best validation accuracy of 100.00\% on the 320-image validation split. A Streamlit application displays the prediction, confidence, severity grade, segmentation overlay, heatmap and recommendations, while SQLite stores previous scans for progression tracking.
