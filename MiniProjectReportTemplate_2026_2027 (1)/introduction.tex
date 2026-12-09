@@ -1,16 +1,16 @@
 \chapter{Introduction}
 
+Bananas are among the most widely cultivated fruit crops and are a major source of income for small and marginal farmers. In Karnataka, banana cultivation contributes significantly to farm livelihood. However, the crop is vulnerable to several fungal leaf diseases that reduce the photosynthetic area of the leaf, weaken the plant and finally lower both yield and fruit quality. Early and accurate diagnosis is therefore essential for timely treatment and for reducing economic loss.
+
 \section{Motivation}
 
-Bananas are among the most widely cultivated fruit crops and are a major source of income for small and marginal farmers. In Karnataka, banana cultivation contributes significantly to farm livelihood. However, leaf diseases such as Sigatoka (yellow/black leaf streak), Cordana leaf spot and Pestalotiopsis leaf spot reduce the photosynthetic area of the leaf, weaken the plant and finally lower both yield and fruit quality.
+Leaf diseases such as Sigatoka (yellow/black leaf streak), Cordana leaf spot and Pestalotiopsis leaf spot are visually distinguishable in their advanced stages, but the early symptoms are small and are easily confused with nutrient deficiency, sun damage or natural leaf ageing. Present diagnosis depends mainly on visual inspection by farmers or experts. This approach is time-consuming, subjective and unreliable when symptoms are in their early stages. Many farmers do not have quick access to plant pathologists, so treatment is often delayed or applied unnecessarily.
 
-Present diagnosis depends mainly on visual inspection by farmers or experts. This approach is time-consuming, subjective and unreliable in the early stages of infection, when symptoms are small and easily confused with nutrient deficiency or sun damage. Many farmers do not have quick access to plant pathologists, so treatment is often delayed or unnecessary. An automated, low-cost and explainable tool can therefore help farmers detect disease early and take appropriate action.
-
-Advances in deep learning and computer vision make it possible to learn visual symptoms directly from leaf photographs. Convolutional neural networks such as EfficientNet can classify leaf images with high accuracy, while Explainable AI techniques such as Grad-CAM can show which part of the image influenced the decision. Combining classification, severity measurement and explanation in a single web application provides a practical decision-support tool.
+Advances in deep learning and computer vision make it possible to learn visual symptoms directly from leaf photographs. Convolutional neural networks such as EfficientNet can classify leaf images with high accuracy, while Explainable AI techniques such as Grad-CAM can show which part of the image influenced the decision. Combining classification, severity measurement and explanation in a single web application provides a practical decision-support tool that a farmer can use from a smartphone or a computer.
 
 \section{Problem Statement}
 
-There is a need for an accessible system that can accept a banana leaf photograph from a farmer, verify that the image contains a usable leaf region, classify the leaf as healthy, cordana, pestalotiopsis or sigatoka, estimate the percentage of leaf area affected, highlight the evidence for the prediction and suggest suitable crop-management actions. The system must be simple enough to use from a smartphone or computer and must keep a record of past scans so that disease progression can be tracked.
+There is a need for an accessible system that can accept a banana leaf photograph from a farmer, verify that the image contains a usable leaf region, classify the leaf as healthy, cordana, pestalotiopsis or sigatoka, estimate the percentage of leaf area affected, highlight the evidence for the prediction and suggest suitable crop-management actions. The system must be simple enough to use from a smartphone or computer and must keep a record of past scans so that disease progression can be tracked over time.
 
 \section{Objectives}
 
@@ -25,6 +25,10 @@ The objectives of the project are:
 	\item To check uploaded images for a sufficient leaf region before analysis so that unsuitable photographs are flagged.
 \end{enumerate}
 
+\section{Scope of the Project}
+
+The system focuses on four leaf conditions that are common in banana plantations: healthy, cordana, pestalotiopsis and sigatoka. It performs single-leaf image classification, colour-based severity estimation and gradient-based explanation. It does not replace a laboratory test or an agriculture extension officer; instead, it provides a first-level, explainable screening that helps the farmer decide whether action is required. The application runs locally and stores its scan history on the same machine, so no internet connection or cloud account is required after the model is trained.
+
 \section{Organisation of the Report}
 
-The report is organised into six chapters. Chapter 2 reviews recent work on banana disease detection, hybrid CNN models, object detection and explainable AI. Chapter 3 describes the dataset, preprocessing, classification model, severity estimation method, recommendation logic and dashboard. Chapter 4 presents the system architecture and end-to-end workflow with a block diagram. Chapter 5 gives the experimental setup, sample outputs and discussion. Chapter 6 concludes the report and indicates possible future extensions. References and appendices follow the conclusion.
+The report is organised into seven chapters. Chapter~1 introduces the motivation, problem statement, objectives and scope of the work. Chapter~2 reviews recent literature on banana disease detection, hybrid CNN models, object detection and explainable AI. Chapter~3 describes the proposed system, including the dataset, preprocessing, classification model, severity estimation, Grad-CAM explanation, recommendation logic and overall architecture. Chapter~4 presents an overview of the technology stack used for the implementation. Chapter~5 describes the implementation of data preparation, model training, testing and application integration. Chapter~6 presents the experimental results with evaluation metrics, the confusion matrix and sample outputs. Chapter~7 concludes the report and indicates possible future extensions. The references and appendices follow the conclusion.

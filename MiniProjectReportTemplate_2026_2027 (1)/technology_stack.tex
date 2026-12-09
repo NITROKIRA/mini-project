@@ -1,0 +1,71 @@
+\chapter{Overview of Technology Stack}
+
+This chapter describes the technologies, frameworks, libraries and development tools used in the implementation of the banana leaf disease diagnosis system. The stack combines a deep-learning model, classical computer-vision operations, a web framework and a lightweight database. Together these components support image cleaning, disease classification, severity measurement, explanation and user interaction through a local dashboard.
+
+\section{Python}
+
+Python is the primary programming language used for data preparation, model training, inference, severity analysis and the web interface. Its ecosystem provides libraries for numerical computation, deep learning, image processing and data handling, which allows the entire pipeline to be implemented in a single language. The project is organised into small modules such as \texttt{preprocess.py}, \texttt{severity.py}, \texttt{gradcam.py} and \texttt{history\_db.py} that are reused by both the command-line script and the dashboard.
+
+\section{EfficientNet-B0 and Hugging Face Transformers}
+
+EfficientNet-B0 is a convolutional neural network that applies compound scaling of depth, width and input resolution \cite{bib:tan2019}. It is used here as an ImageNet-pretrained backbone that is fine-tuned on the four banana leaf classes. The model and its image processor are loaded from the Hugging Face Transformers library using the identifier \texttt{google/efficientnet-b0}. The processor supplies the normalisation mean and standard deviation, which guarantees that the same normalisation used at training time is applied at inference time. The trained model is saved and reloaded with \texttt{save\_pretrained} and \texttt{from\_pretrained}, so the dashboard does not need to rebuild the architecture.
+
+\section{PyTorch and torchvision}
+
+PyTorch is the deep-learning framework used to build the data loaders, define the train and validation loops and perform automatic differentiation. The project uses \texttt{torch.utils.data} for \texttt{ImageFolder}, \texttt{Subset}, \texttt{random\_split} and \texttt{DataLoader}, and \texttt{torchvision.transforms} for tensor conversion, normalisation and augmentation. Inference and Grad-CAM use \texttt{torch.no\_grad} and \texttt{torch.autograd.grad} respectively. A CUDA-capable GPU is used automatically when available; otherwise the code falls back to the CPU, which is sufficient for inference.
+
+\section{OpenCV}
+
+OpenCV is the core computer-vision library of the project. It is used for resizing, non-local-means denoising, CLAHE on the LAB lightness channel, unsharp-mask sharpening, HSV colour segmentation, morphological cleaning, contour drawing, GrabCut background removal, colour-map heatmaps and image input/output. Implementing the cleaning steps in OpenCV, rather than inside the model, keeps the neural network simple and makes the visual effect of each step easy to inspect.
+
+\section{NumPy}
+
+NumPy provides the array operations used throughout preprocessing and segmentation. Colour masks, morphological results and overlap visualisations are represented as NumPy arrays, and pixel counts for severity estimation are computed with \texttt{np.count\_nonzero}. NumPy also provides the dtype conversions needed to hand arrays between OpenCV, Pillow and PyTorch.
+
+\section{Pillow}
+
+Pillow is used to open uploaded images, convert them to RGB and pass them between the OpenCV pipeline and the torchvision transform chain. The helper function \texttt{preprocess\_pil} accepts a Pillow image and returns a Pillow image, which allows the OpenCV cleaning step to sit naturally at the start of a \texttt{transforms.Compose} pipeline.
+
+\section{Streamlit}
+
+Streamlit is used to build the farmer-facing web dashboard. It provides file upload, tabs, sidebar toggles, metric widgets, bar charts, image display, data frames, download buttons and caching through \texttt{st.cache\_resource}. The dashboard is started with a single command (\texttt{streamlit run dashboard.py}) and runs locally in a web browser without any separate front-end code.
+
+\section{pandas}
+
+pandas is used to organise the class probabilities for the bar chart, to build the scan-history table and to export the history to CSV. The history module returns a display-ready DataFrame with named columns, which Streamlit renders and downloads directly.
+
+\section{SQLite}
+
+SQLite is used to persist scan history in a single file, \texttt{scan\_history.db}. The \texttt{sqlite3} module from the Python standard library creates the \texttt{scans} table and inserts, queries and deletes records through a small data-access layer in \texttt{history\_db.py}. Because SQLite is file-based, the history survives application restarts and needs no separate database server.
+
+\section{tqdm}
+
+tqdm provides a progress bar during training. It shows the current epoch and the running batch loss, which makes it easy to monitor convergence while the model is being fine-tuned.
+
+\section{Development Environment}
+
+The project is developed in Python inside a virtual environment (\texttt{venv}) so that the exact library versions are isolated from the system interpreter. The model is trained and evaluated on a machine using either an optional CUDA GPU or the CPU. The dataset, preprocessed images, model checkpoints and database file are stored locally in the project folder. The complete set of software and hardware requirements is summarised in Table~\ref{tab:requirements}.
+
+\begin{table}[htbp]
+\centering
+\caption{Requirements for development and execution}
+\label{tab:requirements}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Category} & \textbf{Requirement} \\
+\hline
+Language & Python 3 \\
+Deep learning & PyTorch, torchvision, Hugging Face Transformers \\
+Computer vision & OpenCV, NumPy, Pillow \\
+Web interface & Streamlit, pandas \\
+Data storage & SQLite through \texttt{history\_db.py} \\
+Model & google/efficientnet-b0 (fine-tuned) \\
+Hardware & CPU sufficient for inference; CUDA GPU recommended for training \\
+Storage & SSD recommended for dataset and model checkpoints \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Summary}
+
+The technology stack integrates deep learning, classical computer vision and a lightweight web application. EfficientNet-B0 and Transformers provide the classifier, PyTorch and torchvision handle training and inference, OpenCV and NumPy implement the cleaning and segmentation steps, Streamlit and pandas build the interface and tables, and SQLite stores the scan history. These technologies are all open source and run on a standard computer, which keeps the system low-cost and easy to reproduce.

@@ -1,9 +1,22 @@
-\chapter{Conclusion}
+\chapter{Conclusion and Future Work}
 
-The project titled ``Banana Leaf Disease Diagnosis and Severity Estimation'' was successfully implemented and tested using a dataset of 1600 banana leaf images. A fine-tuned EfficientNet-B0 model classifies leaves as cordana, healthy, pestalotiopsis or sigatoka. OpenCV preprocessing, HSV-based disease segmentation and Grad-CAM explanation were integrated with a rule-based recommendation engine and a Streamlit dashboard.
+The project titled ``Banana Leaf Disease Diagnosis and Severity Estimation'' was successfully designed, implemented and tested using a dataset of 1600 banana leaf images. A fine-tuned EfficientNet-B0 model classifies leaves as cordana, healthy, pestalotiopsis or sigatoka. OpenCV preprocessing, HSV-based disease segmentation and Grad-CAM explanation were integrated with a rule-based recommendation engine and a Streamlit dashboard to form a complete, farmer-friendly pipeline.
 
-The system provides more than a disease label: it reports confidence, estimates the percentage of diseased leaf area, assigns a severity grade, shows a visual explanation and stores scans in SQLite for tracking disease progression. The best validation accuracy obtained on the internal 320-image validation split was 100.00\%, and a sample sigatoka leaf was diagnosed with 79.18\% confidence and 17.51\% affected area.
+The system provides more than a disease label: it reports the classification confidence and the full class-probability distribution, estimates the percentage of diseased leaf area, assigns a severity grade, shows a visual explanation of the model's decision and stores scans in SQLite so that disease progression can be tracked. Optional GrabCut background removal and a leaf fraction reliability check make the system more robust to real field photographs.
+
+The best validation accuracy obtained on the internal 320-image validation split was 100.00\%, with a fully diagonal confusion matrix and 100.00\% per-class precision, recall and F1-score. A sample sigatoka leaf was diagnosed end-to-end with 79.18\% confidence and a 17.51\% affected area, corresponding to the Moderate severity grade. These results confirm that transfer learning with EfficientNet-B0, combined with classical colour segmentation and gradient-based explanation, is an effective and interpretable approach to banana leaf disease analysis.
 
 \section{Scope for Future Work}
 
-The dataset can be expanded with images from different plantations, seasons, cameras and lighting conditions to improve field robustness. Additional classes such as Panama disease and banana bunchy top can be included. The HSV severity thresholds can be replaced or refined with a learned segmentation model, and the input-quality check can be strengthened with a dedicated leaf-versus-non-leaf classifier. A mobile application with regional-language advice and geolocation-based disease alerts would make the system more useful to farmers. Finally, independent field trials should be conducted before large-scale deployment.
+Although the results are encouraging, several directions can improve the system further.
+
+\begin{itemize}
+	\item \textbf{Larger and more diverse dataset:} The dataset can be expanded with images from different plantations, seasons, cameras and lighting conditions to improve field robustness and to allow evaluation on an independent test set.
+	\item \textbf{Additional classes:} Other important banana diseases such as Panama disease and banana bunchy top virus can be included, along with nutrient-deficiency classes that are easily confused with disease.
+	\item \textbf{Learned segmentation:} The HSV severity thresholds can be replaced or refined with a learned segmentation model, which would make the affected-area estimate more reliable under difficult lighting.
+	\item \textbf{Stronger input checks:} A dedicated leaf-versus-non-leaf classifier can strengthen the input-quality check and warn the user when the photograph does not contain a usable leaf.
+	\item \textbf{Mobile application:} A mobile application with regional-language advice and geolocation-based disease alerts would make the system more useful to farmers in the field.
+	\item \textbf{Field validation:} Independent field trials and comparison against expert diagnosis should be conducted before large-scale deployment.
+\end{itemize}
+
+Overall, the project demonstrates how deep learning, classical computer vision and explainable AI can be combined into a practical, low-cost decision-support tool for agriculture. Continued improvements in data diversity, segmentation and deployment would further increase its reliability and usefulness.

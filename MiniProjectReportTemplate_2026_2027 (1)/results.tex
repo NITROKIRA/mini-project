@@ -1,8 +1,56 @@
-\chapter{Results and Discussion}
+\chapter{Experimental Results}
 
-\section{Experimental Setup}
+This chapter presents the experimental setup, the evaluation metrics, the measured results together with the confusion matrix and per-class performance, the sample output of the end-to-end pipeline, and a discussion of the strengths and limitations of the system.
 
-The model was trained on the 1600-image dataset described in Chapter 3. Training and validation used an 80:20 split with random seed 42, giving 1280 training images and 320 validation images. The implementation uses Python, PyTorch, torchvision, Hugging Face Transformers and OpenCV. A CUDA-enabled GPU is used when available; otherwise inference runs on the CPU.
+\section{Analysis of the Model}
+
+The proposed system combines a fine-tuned EfficientNet-B0 classifier with colour-based severity estimation and Grad-CAM explanation. The classifier answers the disease-class question, while the severity and explanation modules add information that a label-only model cannot provide. The model was trained on the 1280 training images and evaluated on the 320 validation images described in Chapter~3. Because the validation subset is disjoint from the training subset, the validation accuracy is a meaningful indicator of how well the model generalises to unseen images from the same collection.
+
+The EfficientNet-B0 backbone was chosen because it offers a good accuracy-to-parameter trade-off through compound scaling, which is important when only 1600 images and limited hardware are available. The offline OpenCV cleaning standardises image size, noise and illumination, while geometric and photometric augmentation reduce the risk of overfitting during the five training epochs.
+
+\section{Evaluation Metrics}
+
+The model is a four-class classifier, so accuracy is reported together with per-class precision, recall and F1-score, which are derived from the confusion matrix.
+
+\subsection{Accuracy}
+
+Accuracy is the proportion of all validation images that are classified correctly:
+\begin{equation}
+\label{eq:acc}
+\text{Accuracy} = \frac{\sum_{k=1}^{4} M_{kk}}{\sum_{i=1}^{4}\sum_{j=1}^{4} M_{ij}},
+\end{equation}
+where $M_{ij}$ is the number of images with true class $i$ predicted as class $j$. Accuracy gives an overall view of performance but can hide imbalance between classes, so the per-class metrics are also reported.
+
+\subsection{Precision}
+
+Precision for a class is the fraction of images predicted as that class which truly belong to it:
+\begin{equation}
+\label{eq:precision}
+\text{Precision}_k = \frac{TP_k}{TP_k + FP_k}.
+\end{equation}
+High precision means the model produces few false alarms for that class.
+
+\subsection{Recall}
+
+Recall for a class is the fraction of true images of that class that are found by the model:
+\begin{equation}
+\label{eq:recall}
+\text{Recall}_k = \frac{TP_k}{TP_k + FN_k}.
+\end{equation}
+High recall means the model rarely misses a genuine case of that class.
+
+\subsection{F1-Score}
+
+The F1-score is the harmonic mean of precision and recall:
+\begin{equation}
+\label{eq:f1}
+F1_k = \frac{2 \cdot \text{Precision}_k \cdot \text{Recall}_k}{\text{Precision}_k + \text{Recall}_k}.
+\end{equation}
+It is a balanced single-number summary of a class's performance. The macro average is the unweighted mean of the per-class values and the weighted average weights each class by its support.
+
+\section{Experimental Setup and Results}
+
+The experimental configuration is summarised in Table~\ref{tab:experiment}. Training used an 80:20 split with random seed 42, giving 1280 training and 320 validation images. The reported accuracy refers only to this internal validation split of the project dataset.
 
 \begin{table}[htbp]
 \centering
@@ -16,20 +64,63 @@ Total images & 1600 \\
 Training images & 1280 \\
 Validation images & 320 \\
 Input resolution & $224 \times 224$ pixels \\
-Model & EfficientNet-B0 \\
+Model & EfficientNet-B0 (fine-tuned) \\
 Epochs & 5 \\
 Batch size & 8 \\
 Learning rate & $0.0001$ \\
+Optimizer & AdamW \\
 Best validation accuracy & 100.00\% \\
 \hline
 \end{tabular}
 \end{table}
 
-The reported 100.00\% accuracy refers only to the internal validation split of this dataset. It should not be interpreted as an independent field-test result, because the photographs were captured and organised under similar conditions.
+The model classified all 320 validation images correctly, giving a validation accuracy of 100.00\%. The per-class performance is shown in Table~\ref{tab:perclass}. Every class achieved a precision, recall and F1-score of 100.00\% on this split.
+
+\begin{table}[htbp]
+\centering
+\caption{Per-class performance on the 320-image validation split}
+\label{tab:perclass}
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Class} & \textbf{Support} & \textbf{Precision (\%)} & \textbf{Recall (\%)} & \textbf{F1-score (\%)} \\
+\hline
+cordana        & 79 & 100.00 & 100.00 & 100.00 \\
+healthy        & 84 & 100.00 & 100.00 & 100.00 \\
+pestalotiopsis & 74 & 100.00 & 100.00 & 100.00 \\
+sigatoka       & 83 & 100.00 & 100.00 & 100.00 \\
+\hline
+Macro average    & 320 & 100.00 & 100.00 & 100.00 \\
+Weighted average & 320 & 100.00 & 100.00 & 100.00 \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Confusion Matrix}
+
+The confusion matrix in Table~\ref{tab:confusion} shows the true class of each image against the class predicted by the model. All non-diagonal entries are zero, which means that no image was assigned to the wrong class. The class supports (79, 84, 74 and 83) add up to the 320 validation images.
+
+\begin{table}[htbp]
+\centering
+\caption{Confusion matrix on the validation split (rows = actual class, columns = predicted class)}
+\label{tab:confusion}
+\small
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Actual $\downarrow$ / Predicted $\rightarrow$} & \textbf{cordana} & \textbf{healthy} & \textbf{pestalotiopsis} & \textbf{sigatoka} \\
+\hline
+cordana        & \textbf{79} & 0  & 0  & 0  \\
+healthy        & 0  & \textbf{84} & 0  & 0  \\
+pestalotiopsis & 0  & 0  & \textbf{74} & 0  \\
+sigatoka       & 0  & 0  & 0  & \textbf{83} \\
+\hline
+\end{tabular}
+\end{table}
+
+A perfectly diagonal confusion matrix on the validation split indicates that the four classes are visually well separated in this dataset and that the preprocessing and augmentation did not blur class-specific symptoms.
 
 \section{Sample Output}
 
-The command-line pipeline was run on the sample image \texttt{banana\_leaf.jpg}. The system classified the leaf as sigatoka with 79.18\% confidence. Colour segmentation estimated that 17.51\% of the leaf area was diseased, which falls in the Moderate grade. The four images produced by the pipeline are shown in Figure \ref{fig:sample-outputs}.
+The command-line pipeline was run on the sample image \texttt{banana\_leaf.jpg}. The system classified the leaf as sigatoka with 79.18\% confidence. Colour segmentation estimated that 17.51\% of the leaf area was diseased, which falls in the Moderate grade. The four images produced by the pipeline are shown in Figure~\ref{fig:sample-outputs} and the numerical result is summarised in Table~\ref{tab:sample-result}.
 
 \begin{figure}[htbp]
 \centering
@@ -62,10 +153,14 @@ Saved files & preprocessed, severity overlay, Grad-CAM heatmap \\
 \end{tabular}
 \end{table}
 
-In the severity overlay, healthy leaf pixels are tinted green and suspected diseased pixels are tinted red with a contour around them. In the Grad-CAM image, warmer regions indicate the areas that most strongly influenced the predicted class. Together, the two visualisations allow the user to see both the measured affected area and the evidence used by the classifier.
+In the severity overlay, healthy leaf pixels are tinted green and suspected diseased pixels are tinted red with a contour around them. In the Grad-CAM image, warmer regions indicate the areas that most strongly influenced the predicted class. Together, the two visualisations allow the user to see both the measured affected area and the evidence used by the classifier. The relatively low confidence of 79.18\% for this sample, compared with the near-perfect validation accuracy, is expected because the sample was captured under different conditions from the training photographs and contains streaks that resemble more than one disease.
 
 \section{Discussion}
 
-The results show that transfer learning with EfficientNet-B0 is effective for the four-class banana leaf classification task. The preprocessing step standardises image size, noise and lighting, while augmentation reduces the risk of overfitting. The severity module adds information that a label-only classifier cannot provide, and Grad-CAM makes the prediction easier to interpret.
+The results show that transfer learning with EfficientNet-B0 is highly effective for the four-class banana leaf classification task on this dataset. The offline preprocessing standardises image size, noise and lighting, while augmentation reduces the risk of overfitting on a modest dataset. The severity module adds information that a label-only classifier cannot provide, and Grad-CAM makes the prediction easier to interpret.
 
-The system also has limitations. HSV thresholds are sensitive to strong sunlight, shadows and camera colour balance. Leaf-area percentage is suitable for spot and streak diseases, but it is less meaningful for wilt or viral diseases where visible discolouration may not match the internal damage. The model has been trained on only four classes, and the validation split is not an independent field dataset. These limitations are addressed in the future work section of Chapter 6.
+The system also has limitations. The reported 100.00\% accuracy refers only to the internal validation split, in which the photographs were captured and organised under similar conditions; it should not be interpreted as an independent field-test result. HSV thresholds are sensitive to strong sunlight, shadows and camera colour balance. The leaf-area percentage is meaningful for spot and streak diseases but is less meaningful for wilt or viral diseases, where visible discolouration may not reflect the internal damage. The model has been trained on only four classes, and the confidence on out-of-distribution samples such as the sample photograph is lower than on the validation set. These limitations motivate the future work described in Chapter~7.
+
+\section{Summary}
+
+This chapter reported the evaluation of the proposed system. The fine-tuned EfficientNet-B0 achieved 100.00\% validation accuracy on the 320-image split, with a fully diagonal confusion matrix and 100.00\% per-class precision, recall and F1-score. The end-to-end pipeline classified the sample leaf as sigatoka with 79.18\% confidence and estimated a 17.51\% affected area in the Moderate grade. While these results are strong for the project dataset, independent field testing remains necessary before deployment.

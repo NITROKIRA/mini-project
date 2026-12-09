@@ -1,21 +1,23 @@
-\chapter{System Requirements and Design}
+\chapter{Proposed System}
+
+The proposed system processes a single banana leaf photograph and produces four outputs: the predicted disease class, the classification confidence, the percentage of leaf area affected together with a severity grade, and a visual explanation of the prediction. Every stage is implemented as an independent module so that the pipeline can be tested and modified in isolation. This chapter describes the dataset, the image-cleaning and background-handling steps, the EfficientNet-B0 classifier, the HSV-based severity estimator, the Grad-CAM explanation, the recommendation engine, the dashboard and the overall architecture.
 
 \section{Dataset}
 
-The project uses a banana leaf image dataset containing four classes: cordana, healthy, pestalotiopsis and sigatoka. Each class has 400 images, giving a total of 1600 images. The images are stored in separate class folders and are read using the PyTorch ImageFolder utility. A fixed random seed of 42 is used to split the data into 80\% training images and 20\% validation images.
+The project uses a banana leaf image dataset containing four classes: cordana, healthy, pestalotiopsis and sigatoka. Each class has 400 images, giving a total of 1600 images. The images are stored in separate class folders and are read using the PyTorch ImageFolder utility. A fixed random seed of 42 is used to split the data into 80\% training images and 20\% validation images, resulting in 1280 training images and 320 validation images. The dataset composition is summarised in Table~\ref{tab:dataset}.
 
 \begin{table}[htbp]
 \centering
 \caption{Dataset composition and split}
 \label{tab:dataset}
-\begin{tabular}{|l|c|c|}
+\begin{tabular}{|l|c|l|}
 \hline
 \textbf{Class} & \textbf{Images} & \textbf{Description} \\
 \hline
 cordana        & 400 & Cordana leaf spot \\
 healthy        & 400 & Healthy banana leaf \\
 pestalotiopsis & 400 & Pestalotiopsis leaf spot \\
-sigatoka       & 400 & Sigatoka / leaf streak \\
+sigatoka       & 400 & Sigatoka / yellow-black leaf streak \\
 \hline
 \textbf{Total} & \textbf{1600} & 1280 training + 320 validation \\
 \hline
@@ -24,13 +26,37 @@ sigatoka       & 400 & Sigatoka / leaf streak \\
 
 \section{Input Cleaning and Background Handling}
 
-The same preprocessing function is applied during training and inference so that the model sees images with the same statistics. The input is first resized to $224 \times 224$ pixels using INTER\_AREA or INTER\_CUBIC interpolation depending on the original size. Non-local means denoising removes camera and JPEG noise while preserving lesion edges. Contrast is equalised using CLAHE on the lightness channel of the LAB colour space; this avoids distorting the yellow and brown colours that are important for disease symptoms. A mild unsharp mask then makes spot boundaries clearer.
+The same preprocessing function is applied during training and inference so that the model always sees images with the same statistics. If the training and test pipelines differed, the model would face a distribution shift at prediction time. The cleaning steps are applied in the following fixed order.
 
-For dashboard uploads, an optional GrabCut-based background removal step can crop the leaf and replace the surrounding area with a neutral colour. A safety check rejects the segmentation if too little or too much of the image is classified as foreground, in which case the original image is used unchanged.
+\begin{enumerate}
+	\item \textbf{Resize.} The image is resized to $224 \times 224$ pixels. Area interpolation is used when shrinking large photographs and cubic interpolation is used when enlarging small ones, which avoids aliasing in the first case and excessive blur in the second.
+	\item \textbf{Denoise.} Non-local-means colour denoising removes camera and JPEG noise while preserving lesion edges, because the texture of spots is important for classification.
+	\item \textbf{Contrast equalisation.} CLAHE \cite{bib:zuiderveld1994} is applied only to the lightness channel of the LAB colour space. Working on lightness alone equalises sun and shadow without shifting the yellow and brown hues that carry disease information.
+	\item \textbf{Sharpening.} A mild unsharp mask $I_s = I + \lambda\,(I - G_\sigma * I)$ with $\lambda = 0.5$ and $\sigma = 1.5$ makes spot boundaries clearer.
+\end{enumerate}
+
+For dashboard uploads, an optional background-removal step based on GrabCut \cite{bib:rother2004} can isolate the leaf from a cluttered field scene. GrabCut models the colour distribution of the foreground and background and refines the region iteratively. Because diseased tissue is yellow or brown, a rule based only on ``keep the green pixels'' would delete real leaf and disease, so GrabCut is preferred. A safety check rejects the segmentation if too little (less than 20\%) or too much (more than 92\%) of the image is classified as foreground, in which case the original image is used unchanged. The cleaned output is stored as a lossless PNG so that no additional compression artefacts are introduced after denoising.
 
 \section{Disease Classification Model}
 
-The classifier is a fine-tuned EfficientNet-B0 image classification model loaded from the Hugging Face Transformers library. The model uses ImageNet-pretrained weights and the final classification head is replaced with four outputs corresponding to the dataset classes. Training uses AdamW optimisation with a learning rate of $0.0001$, batch size 8 and five epochs. Augmentation consists of horizontal flipping, rotation up to 10 degrees and small brightness, contrast, saturation and hue changes. The checkpoint with the highest validation accuracy is saved in the \texttt{banana\_disease\_model} folder.
+The classifier is a fine-tuned EfficientNet-B0 image-classification model loaded from the Hugging Face Transformers library. EfficientNet uses compound scaling, in which network depth $d$, width $w$ and input resolution $r$ are scaled together:
+\begin{equation}
+\label{eq:compound}
+d = \alpha^{\phi}, \qquad w = \beta^{\phi}, \qquad r = \gamma^{\phi}, \qquad \text{subject to } \alpha \cdot \beta^{2} \cdot \gamma^{2} \approx 2,
+\end{equation}
+where $\alpha$, $\beta$ and $\gamma$ are small constants found by a grid search and $\phi$ is the compound coefficient \cite{bib:tan2019}. This principle gives a favourable accuracy-to-parameter ratio, which suits a dataset of only 1600 images. The backbone is built from mobile inverted bottleneck convolution (MBConv) blocks with squeeze-and-excitation, residual connections and swish activations.
+
+The ImageNet-pretrained weights are retained and the final classification head is replaced with four outputs, one per class. For a given input image, the network produces logits $z$, which are converted into class probabilities with the softmax function:
+\begin{equation}
+\label{eq:softmax}
+p_i = \frac{e^{z_i}}{\sum_{j=1}^{4} e^{z_j}}, \qquad i = 1,\dots,4.
+\end{equation}
+The predicted class is the one with the highest probability, and its probability is reported as the confidence. Training uses the categorical cross-entropy loss
+\begin{equation}
+\label{eq:celoss}
+\mathcal{L} = -\frac{1}{N}\sum_{n=1}^{N}\sum_{k=1}^{4} y_{nk}\,\log p_{nk},
+\end{equation}
+where $y_{nk}$ is the one-hot target and $N$ is the number of images in the batch. The AdamW optimiser is used with a learning rate of $0.0001$, a batch size of 8 and five epochs. Augmentation consists of horizontal flipping, rotation up to $10^{\circ}$ and small brightness, contrast, saturation and hue changes \cite{bib:shorten2019}. The checkpoint with the highest validation accuracy is saved in the \texttt{banana\_disease\_model} folder together with the image processor configuration. The training configuration is summarised in Table~\ref{tab:training-config}.
 
 \begin{table}[htbp]
 \centering
@@ -46,7 +72,7 @@ Optimizer & AdamW \\
 Learning rate & $0.0001$ \\
 Batch size & 8 \\
 Epochs & 5 \\
- augmentation & flip, rotation $10^{\circ}$, colour jitter \\
+Augmentation & horizontal flip, rotation $10^{\circ}$, colour jitter \\
 Train / validation & 1280 / 320 images \\
 Best validation accuracy & 100.00\% \\
 \hline
@@ -55,16 +81,36 @@ Best validation accuracy & 100.00\% \\
 
 \section{Severity Estimation}
 
-Disease severity is measured with OpenCV in HSV colour space. A leaf mask is formed from healthy green pixels and diseased yellow or brown pixels. Morphological opening and closing remove small noise and fill tiny holes. Very dark pixels inside the leaf mask are treated as black lesions. The disease mask is restricted to the leaf region so that soil, sky and glare are not counted.
+Disease severity is measured with OpenCV in the HSV colour space, which separates hue from brightness and therefore copes better with lighting changes than RGB. Two masks are built. The leaf mask contains pixels that look like leaf tissue, i.e.\ green, yellow or brown regions, while excluding sky, soil, glare and grey background. The disease mask contains pixels inside the leaf that are not healthy green, i.e.\ yellow halos and brown or dark lesions. The HSV thresholds are listed in Table~\ref{tab:hsv}.
+
+\begin{table}[htbp]
+\centering
+\caption{HSV thresholds used for leaf and disease segmentation (OpenCV scale: H $0$--$179$, S and V $0$--$255$)}
+\label{tab:hsv}
+\small
+\begin{tabular}{|l|c|l|}
+\hline
+\textbf{Region} & \textbf{Range} & \textbf{Purpose} \\
+\hline
+Healthy green hue & $30$--$90$ & Green leaf tissue \\
+Leaf minimum S, V & $15$, $50$ & Keep pale grey-green leaves as leaf \\
+Yellow hue & $15$--$30$ & Chlorotic halos \\
+Brown hue & $0$--$15$ & Necrotic tissue \\
+Disease minimum S, V & $100$, $40$ & Ignore faint tints \\
+Dark value (black lesions) & $V \le 55$ & Black lesions inside the leaf \\
+Minimum leaf fraction & $0.05$ & Reliability check \\
+\hline
+\end{tabular}
+\end{table}
+
+Morphological opening (a $3\times3$ ellipse) removes speckle noise and closing (a $7\times7$ ellipse) fills small holes. The leaf mask is the union of healthy and diseased pixels, closed with a $15\times15$ ellipse so that lesions surrounded by leaf are counted as leaf. Very dark pixels inside the leaf are treated as black lesions. The disease mask is finally restricted to the leaf region so that soil, sky and glare are never counted, and it is prevented from overlapping healthy tissue.
 
 The severity percentage is defined as
-
 \begin{equation}
 \label{eq:severity}
-S = \frac{N_d}{N_l} \times 100
+S = \frac{N_d}{N_l} \times 100,
 \end{equation}
-
-where $N_d$ is the number of diseased pixels and $N_l$ is the number of leaf pixels. If less than 5\% of the image is detected as leaf, the result is marked as unreliable and the user is advised to upload a closer photograph.
+where $N_d$ is the number of diseased pixels and $N_l$ is the number of leaf pixels. If less than 5\% of the image is detected as leaf, the result is marked as unreliable and the user is advised to upload a closer photograph. The severity is mapped to a grade using Table~\ref{tab:severity}.
 
 \begin{table}[htbp]
 \centering
@@ -82,61 +128,34 @@ $S \geq 30$      & Severe       & Act immediately and consult an extension offic
 \end{tabular}
 \end{table}
 
+To make the result intuitive, the system also produces a segmentation overlay. Healthy pixels are tinted green, diseased pixels are tinted red, the background is dimmed and the boundaries of the diseased regions are outlined in white.
+
 \section{Grad-CAM Explanation}
 
-Grad-CAM produces a heatmap that shows where the model looked when making its prediction. Feature maps are taken from the last convolutional activation block of EfficientNet. Gradients of the predicted class score with respect to these feature maps are averaged spatially to obtain a weight for each channel. The weighted feature maps are summed, passed through ReLU and upsampled to the input image size.
-
+Grad-CAM produces a heatmap that shows where the model looked when making its prediction \cite{bib:selvaraju}. Feature maps $A^k$ are taken from the last convolutional activation block of EfficientNet. The gradients of the predicted class score $y^c$ with respect to these feature maps are averaged spatially to obtain an importance weight for each channel:
 \begin{equation}
 \label{eq:gradcam-weight}
-\alpha_k^c = \frac{1}{Z} \sum_i \sum_j \frac{\partial y^c}{\partial A_{ij}^k}
+\alpha_k^c = \frac{1}{Z} \sum_i \sum_j \frac{\partial y^c}{\partial A_{ij}^k},
 \end{equation}
-
+where $Z$ is the number of pixels in the feature map. The weighted feature maps are summed, passed through ReLU and upsampled to the input image size:
 \begin{equation}
 \label{eq:gradcam-map}
-L^c = \mathrm{ReLU}\left(\sum_k \alpha_k^c A^k\right)
+L^c = \mathrm{ReLU}\left(\sum_k \alpha_k^c A^k\right).
 \end{equation}
-
-Here $y^c$ is the score for class $c$, $A^k$ is the $k$-th feature map and $Z$ is the number of pixels in the feature map. The resulting heatmap is overlaid on the preprocessed leaf image, with warmer colours indicating regions that contributed most to the prediction.
+The resulting map is normalised to $[0,1]$ and blended with the preprocessed leaf image using the JET colour map, where warmer colours indicate regions that contributed most strongly to the prediction. This allows the user to check that the model is looking at lesions and not at irrelevant background.
 
 \section{Recommendation Engine}
 
-The recommendation engine combines the predicted disease and severity grade. For healthy leaves, the dashboard advises weekly monitoring and good spacing. For cordana and pestalotiopsis, it suggests removing affected leaves, improving airflow, avoiding leaf wetness and consulting an extension officer about suitable fungicides when the disease spreads. For sigatoka, it recommends immediate removal of heavily spotted leaves, drainage improvement and expert consultation. Severity-specific advice ranges from monitoring for trace disease to immediate action for severe cases.
+The recommendation engine combines the predicted disease and severity grade into plain-language advice. For healthy leaves, the dashboard advises weekly monitoring, good plant spacing and regular field hygiene. For cordana, it suggests cutting and destroying the most affected leaves, improving airflow, avoiding leaf wetness and consulting an extension officer about a fungicide such as mancozeb or chlorothalonil if spread continues. For pestalotiopsis, it recommends pruning heavily spotted leaves, reducing leaf wetness, improving drainage and, for severe spread, a copper-based fungicide. For sigatoka, it recommends immediate removal of heavily spotted leaves, improved drainage and airflow, and early contact with the extension officer because systemic fungicides such as propiconazole may be required. The advice is further refined by the severity grade, ranging from ``keep monitoring'' for trace disease to ``act immediately'' for severe cases.
 
 \section{Web Dashboard and Scan History}
 
-The front end is implemented with Streamlit. It provides three tabs: Scan a leaf, Scan history and How it works. The user can upload a photograph, toggle optional background removal and Grad-CAM display, view class probabilities and severity information, and download a CSV of past scans. Scan records are stored locally in an SQLite database (\texttt{scan\_history.db}) with the photo name, prediction, confidence, diseased area, severity grade and settings used.
+The front end is implemented with Streamlit. It provides three tabs: \textit{Scan a leaf}, \textit{Scan history} and \textit{How it works}. The sidebar contains toggles for optional background removal and Grad-CAM display. The user uploads a photograph, sees the prediction, the class-probability bar chart, the confidence, the severity grade, the segmentation overlay and the heatmap, and can download a CSV of past scans. The trained model is loaded once and cached in memory so that repeated scans are fast.
 
-\section{Software and Hardware Requirements}
+Scan records are stored locally in an SQLite database (\texttt{scan\_history.db}) with the photo name, prediction, confidence, diseased area, severity grade, time stamp and the settings used. The history tab lists previous scans newest-first and provides summary counts of total, healthy and unhealthy leaves. This allows the farmer to track whether a disease is improving or spreading over time.
 
-\begin{table}[htbp]
-\centering
-\caption{Requirements for development and execution}
-\label{tab:requirements}
-\begin{tabular}{|l|l|}
-\hline
-\textbf{Category} & \textbf{Requirement} \\
-\hline
-Language & Python 3 \\
-Deep learning & PyTorch, torchvision, Hugging Face Transformers \\
-Computer vision & OpenCV, NumPy, Pillow \\
-Web interface & Streamlit, pandas \\
-Data storage & SQLite through \texttt{history\_db.py} \\
-Hardware & CPU sufficient for inference; CUDA GPU recommended for training \\
-Storage & SSD recommended for dataset and model checkpoints \\
-\hline
-\end{tabular}
-\end{table}
+\input{block diagram.tex}
 
-\section{Algorithm}
+\section{Summary}
 
-\begin{enumerate}
-	\item Read the uploaded banana leaf image and convert it to RGB/BGR as required.
-	\item Optionally remove the background using GrabCut with a reliability check.
-	\item Resize to $224 \times 224$, denoise, apply CLAHE and sharpen the image.
-	\item Convert the cleaned image to a normalised tensor using the processor mean and standard deviation.
-	\item Predict the disease class and confidence with the fine-tuned EfficientNet-B0 model.
-	\item Build leaf and disease masks in HSV space and compute the severity percentage and grade.
-	\item Generate a Grad-CAM heatmap for the predicted class.
-	\item Produce rule-based advice from the disease label and severity grade.
-	\item Display all outputs in the Streamlit dashboard and save the scan to SQLite.
-\end{enumerate}
+The proposed system combines four complementary modules: a fine-tuned EfficientNet-B0 classifier, an HSV-based severity estimator, a Grad-CAM explainer and a rule-based recommender, all presented through a Streamlit dashboard with an SQLite history. The classification module answers ``which disease?'', the severity module answers ``how bad is it?'', the Grad-CAM module answers ``why did the model decide this?'' and the recommender answers ``what should the farmer do?''. Together they provide more than a bare label and support practical decision-making.

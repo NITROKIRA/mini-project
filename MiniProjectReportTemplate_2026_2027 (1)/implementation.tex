@@ -1,0 +1,94 @@
+\chapter{Implementation}
+
+This chapter describes how the proposed system is implemented: how the dataset is prepared, how the image-cleaning step is applied offline, how the EfficientNet-B0 model is trained and tested, and how the modules are integrated into the dashboard.
+
+\section{Dataset Selection}
+
+The dataset was collected into four class folders named \texttt{cordana}, \texttt{healthy}, \texttt{pestalotiopsis} and \texttt{sigatoka}, with 400 images in each folder. The folder names are used directly as class labels by the PyTorch \texttt{ImageFolder} loader, which sorts them alphabetically and assigns the integer labels $0$ to $3$. The dataset statistics are summarised in Table~\ref{tab:impl-dataset}.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of the banana leaf dataset}
+\label{tab:impl-dataset}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Attribute} & \textbf{Value} \\
+\hline
+Number of classes & 4 \\
+Images per class & 400 \\
+Total images & 1600 \\
+Training images (80\%) & 1280 \\
+Validation images (20\%) & 320 \\
+Input resolution & $224 \times 224$ pixels \\
+Split seed & 42 \\
+\hline
+\end{tabular}
+\end{table}
+
+The split is produced by \texttt{random\_split} with a fixed seed of 42, so the same training and validation subsets are obtained on every run. For each subset, a separate \texttt{ImageFolder} instance is created so that the training subset receives augmented transforms while the validation subset receives only tensor conversion and normalisation.
+
+\section{Data Preprocessing}
+
+The OpenCV cleaning operations described in Chapter~3 are slow, especially the non-local-means denoiser, so they are applied once offline instead of on every epoch. The script \texttt{preprocess\_dataset.py} walks through every class folder in \texttt{dataset/}, applies the shared function \texttt{preprocess\_bgr}, and writes the cleaned image to the matching class sub-folder under \texttt{dataset\_preprocessed/} as a lossless PNG. Unreadable files are skipped and counted. Training then reads from \texttt{dataset\_preprocessed/}, which significantly reduces the time per epoch and guarantees that training and inference use exactly the same cleaning function.
+
+At inference time, \texttt{predict.py} and \texttt{dashboard.py} call \texttt{preprocess\_pil} on the uploaded image. The cleaned image is converted to a tensor with the same normalisation used in training:
+\begin{equation}
+\label{eq:normalize}
+\hat{x} = \frac{x - \mu}{\sigma},
+\end{equation}
+where $\mu$ and $\sigma$ are the per-channel mean and standard deviation supplied by the EfficientNet image processor. The tensor is then unsqueezed to a batch of size one before being passed to the model.
+
+\section{Model Training}
+
+Training is implemented in \texttt{train.py}. The pre-trained EfficientNet-B0 model is loaded with four output labels and the classification head is re-initialised, after which all weights are fine-tuned on the banana leaf dataset. The training loop for each epoch performs the following steps:
+
+\begin{enumerate}
+	\item Set the model to training mode and iterate over the training loader in batches of 8.
+	\item Apply the training transforms: random horizontal flip with probability $0.5$, random rotation up to $10^{\circ}$, colour jitter on brightness, contrast, saturation and hue, tensor conversion and normalisation.
+	\item Compute the forward pass, obtain the cross-entropy loss and perform back-propagation.
+	\item Update the weights with the AdamW optimiser at a learning rate of $0.0001$.
+	\item Switch to evaluation mode and compute the validation accuracy over the 320 held-out images.
+	\item Save the model state if the validation accuracy is the best seen so far.
+\end{enumerate}
+
+The cross-entropy objective minimised during training is
+\begin{equation}
+\label{eq:impl-loss}
+\mathcal{L} = -\frac{1}{N}\sum_{n=1}^{N}\sum_{k=1}^{4} y_{nk}\,\log p_{nk},
+\end{equation}
+where $y_{nk}$ is the one-hot label and $p_{nk}$ is the predicted probability. After the five epochs, the best checkpoint is reloaded and saved with the processor into \texttt{banana\_disease\_model/}. Saving the processor alongside the weights ensures that the correct normalisation constants and label mapping are available at inference time.
+
+\section{Model Testing and Evaluation}
+
+After training, the model is evaluated on the 320-image validation split. For each image the model produces logits, the softmax converts them to probabilities, and the arg-max gives the predicted class. The predictions are compared with the true labels to build a $4\times4$ confusion matrix. The overall accuracy is
+\begin{equation}
+\label{eq:impl-acc}
+\text{Accuracy} = \frac{\text{Number of correct predictions}}{\text{Total number of predictions}} \times 100.
+\end{equation}
+From the confusion matrix, per-class precision, recall and F1-score are computed as
+\begin{equation}
+\label{eq:impl-prf}
+\text{Precision} = \frac{TP}{TP+FP}, \qquad
+\text{Recall} = \frac{TP}{TP+FN}, \qquad
+F1 = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}},
+\end{equation}
+where $TP$, $FP$ and $FN$ are the true-positive, false-positive and false-negative counts for a class. The detailed results are reported in Chapter~6. The command-line script \texttt{predict.py} provides an additional end-to-end test on a single image: it prints the predicted class, confidence, diseased area and severity, and also writes the preprocessed image, the severity overlay and the Grad-CAM heatmap next to the input for visual inspection.
+
+\section{Application Development and Integration}
+
+The application is implemented in \texttt{dashboard.py} using Streamlit. It loads the trained model once through a cached resource function and exposes three tabs. The main modules of the application are:
+
+\begin{itemize}
+	\item \textbf{Input and background module:} accepts an uploaded photograph, optionally removes the background with GrabCut and preprocesses the leaf.
+	\item \textbf{Classification module:} runs the fine-tuned EfficientNet-B0 and returns the label, the confidence and the full probability vector.
+	\item \textbf{Severity module:} builds the HSV masks, computes the diseased-area percentage and assigns a grade.
+	\item \textbf{Explanation module:} generates the Grad-CAM heatmap for the predicted class.
+	\item \textbf{Recommendation module:} maps the disease label and severity grade to numbered management steps.
+	\item \textbf{History module:} stores each scan in SQLite, lists previous scans and exports them to CSV.
+\end{itemize}
+
+Integration testing was performed by uploading sample leaves, toggling background removal and Grad-CAM, checking that the probability chart and metrics updated correctly, confirming that each scan was written to \texttt{scan\_history.db}, and verifying that the CSV export contained the same records shown in the history table. The command-line and dashboard paths were also compared on the same image to confirm that both produce consistent predictions and severity values.
+
+\section{Summary}
+
+This chapter described the implementation of dataset preparation, offline preprocessing, EfficientNet-B0 fine-tuning, validation-based evaluation and dashboard integration. The offline preprocessing step keeps training fast, the fixed seed makes the experiment reproducible, and the module structure allows the same preprocessing, severity and explanation code to be shared by the command-line script and the web application.
